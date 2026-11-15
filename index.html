@@ -48,6 +48,7 @@
     box-shadow:none;
   }
   .logout-corner:hover{ background:var(--teal); color:#fff; transform:none; box-shadow:none; }
+  .rev-badge{ position:absolute; top:44px; right:14px; font-size:11px; color:var(--ink-soft); letter-spacing:.02em; }
   .view-toggle-row{ position:absolute; top:12px; left:12px; display:flex; align-items:center; gap:10px; }
   .view-toggle{ display:flex; gap:4px; }
   .view-toggle-btn{
@@ -582,6 +583,7 @@
     <label><input type="checkbox" id="kidToggleGyuhyun" checked> 규현</label>
   </div>
   <button type="button" class="btn ghost logout-corner" id="logoutBtn">로그아웃</button>
+  <div class="rev-badge" id="revBadge">rev 1.0</div>
   <div class="eyebrow" id="eyebrow"></div>
   <h1 id="mainTitle">이현 · 규현 일정표</h1>
 </header>
