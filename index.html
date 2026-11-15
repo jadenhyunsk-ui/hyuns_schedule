@@ -245,12 +245,6 @@
   }
   .tab:hover{ background:#E9EBEF; }
   .tab.active{ background:var(--card-bg); color:var(--teal); border-color:var(--paper-line); box-shadow:0 -2px 6px rgba(35,38,43,.04); }
-  .tab-badge{
-    position:absolute; top:-6px; left:-6px; min-width:17px; height:17px; padding:0 4px;
-    border-radius:50%; background:var(--coral); color:#fff; font-size:10px; font-weight:700;
-    display:flex; align-items:center; justify-content:center; line-height:1; box-shadow:0 1px 3px rgba(0,0,0,.25);
-  }
-
   main{ max-width:640px; margin:0 auto; padding:0 16px 8px; }
 
   .day-panel{
@@ -488,14 +482,7 @@
   .hw-kid-heading{ font-weight:700; font-size:calc(13px * var(--font-scale)); color:var(--teal); text-align:center; margin-bottom:4px; }
   .hw-item{ display:flex; align-items:center; gap:8px; padding:6px 2px; border-bottom:1px solid var(--paper-line); -webkit-touch-callout:none; }
   .hw-item:last-of-type{ border-bottom:none; }
-  .hw-check{
-    width:17px; height:17px; flex-shrink:0; border-radius:5px; border:2px solid var(--paper-line);
-    cursor:pointer; display:flex; align-items:center; justify-content:center;
-    font-size:11px; font-weight:700; color:#fff; background:#fff; -webkit-user-select:none; user-select:none;
-  }
-  .hw-check.checked{ background:var(--teal); border-color:var(--teal); }
   .hw-text{ flex:1; font-size:calc(13px * var(--font-scale)); min-width:0; }
-  .hw-item.done .hw-text{ text-decoration:line-through; opacity:.5; }
   .hw-add{ display:block; width:100%; margin-top:8px; padding:7px; border-radius:8px; border:2px dashed var(--paper-line); background:transparent; color:var(--ink-soft); font-size:12px; cursor:pointer; }
   .hw-add:hover{ border-color:var(--teal); color:var(--teal); }
 
@@ -649,7 +636,7 @@
 
 <div class="hw-wrap" id="hwWrap">
   <div class="hw-card" id="hwCard">
-    <h3 id="hwTitle">📝 이번주 숙제 <small>월요일마다 체크만 자동 초기화돼요</small></h3>
+    <h3 id="hwTitle">📝 이번주 숙제</h3>
     <div class="hw-kids" id="hwKids"></div>
   </div>
 </div>
@@ -1264,6 +1251,7 @@ function fbInit(){
     fbRef.on('value', onFbValue, function(err){ fbStatus='error'; console.error('firebase', err); updateSyncPill(); });
   }catch(e){ console.error(e); fbStatus='error'; updateSyncPill(); }
 }
+let fbSnapshotsSynced = false;
 function onFbValue(snap){
   const remote = snap.val();
   fbStatus = 'synced';
@@ -1294,8 +1282,11 @@ function onFbValue(snap){
       changed = true;
     }
   }
+  if(!fbSnapshotsSynced && remote.data && remote.contacts && remote.fees){
+    fbSnapshotsSynced = true;
+    if(syncSnapshotsWithCurrent()){ changed = true; fbQueueSync('snapshots'); }
+  }
   if(changed){
-    ensureHomeworkWeek();
     normalizeSnapshots();
     scheduleLocalSave();
     if(isEditableFocus()){ pendingRerender = true; }
@@ -1322,9 +1313,25 @@ function fbQueueSync(key){
       });
   }, 500);
 }
+/* 일정·연락처·학원비는 한 묶음으로 History에 저장되므로, 현재 값을 저장된 모든 History에도 반영한다. */
+function syncSnapshotsWithCurrent(){
+  normalizeSnapshots();
+  let changed = false;
+  const cur = { data:DATA, contacts:CONTACTS, fees:FEES };
+  SNAPSHOTS.items.forEach(snap=>{
+    Object.keys(cur).forEach(k=>{
+      if(JSON.stringify(snap[k]) !== JSON.stringify(cur[k])){ snap[k] = deepClone(cur[k]); changed = true; }
+    });
+  });
+  return changed;
+}
 function markDirty(key){
   scheduleLocalSave();
   fbQueueSync(key);
+  if((key==='data' || key==='contacts' || key==='fees') && syncSnapshotsWithCurrent()){
+    scheduleLocalSave();
+    fbQueueSync('snapshots');
+  }
 }
 function updateSyncPill(){
   const pill = document.getElementById('syncPill');
@@ -1390,15 +1397,9 @@ function buildEyebrow(){
   }
 }
 
-function overdueHomeworkCount(day){
-  normalizeHomework();
-  return HOMEWORK.items.filter(it=> it.day===day && it.mark!==2).length;
-}
 function buildTabs(){
   const tabsEl = document.getElementById('tabs');
   tabsEl.innerHTML = '';
-  const todayDow = new Date().getDay();
-  const isWeekend = todayDow===0 || todayDow===6;
   const tabList = viewMode==='pc' ? PC_TABS : ALL_TABS;
   tabList.forEach(t=>{
     const tab = document.createElement('div');
@@ -1406,33 +1407,8 @@ function buildTabs(){
     tab.textContent = t.label;
     if(t.id === 'week'){
       tab.dataset.kind = 'week';
-      let total = 0;
-      days.forEach(day=>{
-        const dow = TAB_DOW[day];
-        const isPast = isWeekend ? true : dow < todayDow;
-        if(isPast) total += overdueHomeworkCount(day);
-      });
-      if(total > 0){
-        const badge = document.createElement('span');
-        badge.className = 'tab-badge';
-        badge.textContent = String(total);
-        tab.appendChild(badge);
-      }
     } else {
-      const dow = TAB_DOW[t.id];
-      tab.dataset.kind = dow !== undefined ? 'day' : 'extra';
-      if(dow !== undefined){
-        const isPast = isWeekend ? true : dow < todayDow;
-        if(isPast){
-          const count = overdueHomeworkCount(t.id);
-          if(count > 0){
-            const badge = document.createElement('span');
-            badge.className = 'tab-badge';
-            badge.textContent = String(count);
-            tab.appendChild(badge);
-          }
-        }
-      }
+      tab.dataset.kind = TAB_DOW[t.id] !== undefined ? 'day' : 'extra';
     }
     tab.addEventListener('click', ()=>{ activeDay = t.id; renderPanels(); renderHomework(); });
     tabsEl.appendChild(tab);
@@ -2174,19 +2150,8 @@ function normalizeHomework(){
   HOMEWORK.items.forEach(it=>{
     if(!it.day) it.day = '월';
     if(!KIDS.includes(it.kid)) it.kid = KIDS[0];
-    if(typeof it.mark !== 'number') it.mark = it.done ? 2 : 0;
   });
 }
-function ensureHomeworkWeek(){
-  normalizeHomework();
-  const cur = mondayOf(new Date());
-  if(HOMEWORK.weekOf !== cur){
-    HOMEWORK.weekOf = cur;
-    HOMEWORK.items.forEach(it=> it.mark=0);
-    markDirty('homework');
-  }
-}
-
 function buildHwKidColumn(day, kid, showKidLabel){
   const col = document.createElement('div');
   col.className = 'hw-kid-col';
@@ -2213,7 +2178,7 @@ function buildHwKidColumn(day, kid, showKidLabel){
     addBtn.addEventListener('click', ()=>{
       try{
         normalizeHomework();
-        HOMEWORK.items.push({day, kid, text:'', mark:0});
+        HOMEWORK.items.push({day, kid, text:''});
         const newIdx = HOMEWORK.items.length - 1;
         markDirty('homework');
         renderHomework();
@@ -2256,7 +2221,6 @@ function renderHomework(){
     const axisLabel = document.createElement('div');
     axisLabel.className = 'hw-time-label';
     axisLabel.textContent = 'HW';
-    axisLabel.title = '월요일마다 체크만 자동 초기화돼요';
     axisCol.appendChild(axisLabel);
     kidsWrap.appendChild(axisCol);
 
@@ -2281,25 +2245,12 @@ function renderHomework(){
   const label = document.createElement('div');
   label.className = 'hw-time-label';
   label.textContent = 'HW';
-  label.title = '월요일마다 체크만 자동 초기화돼요';
   kidsWrap.appendChild(label);
   KIDS.filter(isKidVisible).forEach(kid=> kidsWrap.appendChild(buildHwKidColumn(activeDay, kid, false)));
 }
 function buildHomeworkItem(item, idx){
   const row = document.createElement('div');
-  row.className = 'hw-item' + (item.mark===2 ? ' done' : '');
-
-  const check = document.createElement('span');
-  check.className = 'hw-check' + (item.mark>=1 ? ' checked' : '');
-  check.textContent = item.mark>=1 ? '✓' : '';
-  check.title = '눌러서 체크 → 취소선 → 초기화';
-  check.addEventListener('pointerdown', (e)=> e.stopPropagation());
-  check.addEventListener('click', (e)=>{
-    e.stopPropagation();
-    item.mark = ((item.mark||0) + 1) % 3;
-    markDirty('homework');
-    renderHomework();
-  });
+  row.className = 'hw-item';
 
   const text = document.createElement('span');
   text.className = 'hw-text';
@@ -2307,7 +2258,6 @@ function buildHomeworkItem(item, idx){
   text.textContent = item.text || '';
   makeDblClickEditable(text, '숙제 내용', (val)=>{ item.text = val; markDirty('homework'); });
 
-  row.appendChild(check);
   row.appendChild(text);
   if(editMode){
     row.appendChild(makeDeleteButton(`"${item.text || '이 숙제'}" 항목을 삭제할까요?`, ()=>{
@@ -2513,10 +2463,8 @@ function buildScheduleSheet(wb, sheetName, XLSX_KIDS){
             cell.border = borderAll;
             cell.fill = fill('FAFBFC');
             if(item){
-              cell.value = (item.mark===2 ? '✓ ' : '') + (item.text || '');
-              cell.font = item.mark===2
-                ? { name:XLSX_FONT, size:9, strike:true, color:{argb:'FF999999'} }
-                : { name:XLSX_FONT, size:9, color:{argb:'FF000000'} };
+              cell.value = item.text || '';
+              cell.font = { name:XLSX_FONT, size:9, color:{argb:'FF000000'} };
             }
           });
         });
@@ -2626,7 +2574,6 @@ function applySnapshot(snap){
   FEES = deepClone(snap.fees);
   CATEGORIES = deepClone(snap.categories);
   HOMEWORK = deepClone(snap.homework);
-  ensureHomeworkWeek();
   if(snap.titleInfo){
     TITLE = snap.titleInfo.title || DEFAULT_TITLE;
     SUBTITLE = snap.titleInfo.subtitle || DEFAULT_SUBTITLE;
@@ -2895,7 +2842,6 @@ async function startApp(){
   if(appStarted) return;
   appStarted = true;
   await loadLocalState();
-  ensureHomeworkWeek();
   normalizeSnapshots();
   applyTitleToDOM();
   initStaticEditables();
