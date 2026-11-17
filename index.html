@@ -1253,7 +1253,6 @@ function fbInit(){
     fbRef.on('value', onFbValue, function(err){ fbStatus='error'; console.error('firebase', err); updateSyncPill(); });
   }catch(e){ console.error(e); fbStatus='error'; updateSyncPill(); }
 }
-let fbSnapshotsSynced = false;
 function onFbValue(snap){
   const remote = snap.val();
   fbStatus = 'synced';
@@ -1284,10 +1283,6 @@ function onFbValue(snap){
       changed = true;
     }
   }
-  if(!fbSnapshotsSynced && remote.data && remote.contacts && remote.fees){
-    fbSnapshotsSynced = true;
-    if(syncSnapshotsWithCurrent()){ changed = true; fbQueueSync('snapshots'); }
-  }
   if(changed){
     normalizeSnapshots();
     scheduleLocalSave();
@@ -1315,25 +1310,9 @@ function fbQueueSync(key){
       });
   }, 500);
 }
-/* 일정·연락처·학원비는 한 묶음으로 History에 저장되므로, 현재 값을 저장된 모든 History에도 반영한다. */
-function syncSnapshotsWithCurrent(){
-  normalizeSnapshots();
-  let changed = false;
-  const cur = { data:DATA, contacts:CONTACTS, fees:FEES };
-  SNAPSHOTS.items.forEach(snap=>{
-    Object.keys(cur).forEach(k=>{
-      if(JSON.stringify(snap[k]) !== JSON.stringify(cur[k])){ snap[k] = deepClone(cur[k]); changed = true; }
-    });
-  });
-  return changed;
-}
 function markDirty(key){
   scheduleLocalSave();
   fbQueueSync(key);
-  if((key==='data' || key==='contacts' || key==='fees') && syncSnapshotsWithCurrent()){
-    scheduleLocalSave();
-    fbQueueSync('snapshots');
-  }
 }
 function updateSyncPill(){
   const pill = document.getElementById('syncPill');
